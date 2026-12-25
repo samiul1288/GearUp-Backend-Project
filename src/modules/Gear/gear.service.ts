@@ -102,6 +102,14 @@ const getAllGearsFromDB = async (filters: TGearFilterOptions) => {
   return gears;
 };
 
+const getProviderGearsFromDB = async (providerId: string) => {
+  return prisma.gear.findMany({
+    where: { providerId },
+    include: { category: true },
+    orderBy: { createdAt: "desc" },
+  });
+};
+
 // Get Single Gear By ID
 const getGearByIdFromDB = async (gearId: string) => {
   const gear = await prisma.gear.findUnique({
@@ -194,6 +202,7 @@ const deleteGearFromDB = async (
 export const GearServices = {
   createGearIntoDB,
   getAllGearsFromDB,
+  getProviderGearsFromDB,
   getGearByIdFromDB,
   updateGearInDB,
   deleteGearFromDB,

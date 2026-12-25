@@ -21,6 +21,12 @@ const createRentalIntoDB = async (
     throw new AppError(400, "End date must be after start date!");
   }
 
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (start < today) {
+    throw new AppError(400, "Rental start date cannot be in the past!");
+  }
+
   // Calculate total rental days
   const diffTime = end.getTime() - start.getTime();
 
@@ -37,6 +43,19 @@ const createRentalIntoDB = async (
 
   if (!gear.isAvailable) {
     throw new AppError(400, "This gear is currently unavailable for rent!");
+  }
+
+  const conflictingRental = await prisma.rental.findFirst({
+    where: {
+      gearId,
+      status: { in: [RentalStatus.PENDING, RentalStatus.APPROVED, RentalStatus.ACTIVE] },
+      startDate: { lt: end },
+      endDate: { gt: start },
+    },
+    select: { id: true },
+  });
+  if (conflictingRental) {
+    throw new AppError(409, "This gear is already booked for the selected dates.");
   }
 
   // Calculate total rental amount
@@ -217,6 +236,21 @@ const updateRentalStatusInDB = async (
     );
   }
 
+  const allowedTransitions: Record<RentalStatus, RentalStatus[]> = {
+    [RentalStatus.PENDING]: [RentalStatus.APPROVED, RentalStatus.REJECTED],
+    [RentalStatus.APPROVED]: [RentalStatus.ACTIVE, RentalStatus.CANCELLED],
+    [RentalStatus.ACTIVE]: [RentalStatus.COMPLETED],
+    [RentalStatus.COMPLETED]: [],
+    [RentalStatus.CANCELLED]: [],
+    [RentalStatus.REJECTED]: [],
+  };
+  if (!allowedTransitions[rental.status].includes(status)) {
+    throw new AppError(
+      400,
+      `Rental cannot transition from ${rental.status} to ${status}.`,
+    );
+  }
+
   const updatedRental = await prisma.rental.update({
     where: {
       id: rentalId,
@@ -242,9 +276,29 @@ const updateRentalStatusInDB = async (
   return updatedRental;
 };
 
+const markRentalReturnedInDB = async (rentalId: string, customerId: string) => {
+  const rental = await prisma.rental.findUnique({ where: { id: rentalId } });
+  if (!rental) {
+    throw new AppError(404, "Rental booking not found!");
+  }
+  if (rental.customerId !== customerId) {
+    throw new AppError(403, "You can only return your own rental!");
+  }
+  if (rental.status !== RentalStatus.ACTIVE) {
+    throw new AppError(400, "Only an active rental can be marked as returned.");
+  }
+
+  return prisma.rental.update({
+    where: { id: rentalId },
+    data: { status: RentalStatus.COMPLETED },
+    include: { gear: true },
+  });
+};
+
 export const RentalServices = {
   createRentalIntoDB,
   getMyRentalsFromDB,
   getRentalByIdFromDB,
   updateRentalStatusInDB,
+  markRentalReturnedInDB,
 };

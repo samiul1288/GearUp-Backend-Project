@@ -1,0 +1,259 @@
+diff --git a/src/app.ts b/src/app.ts
+index 0ebccb1..70e47fd 100644
+--- a/src/app.ts
++++ b/src/app.ts
+@@ -10,6 +10,8 @@ import { RentalRoutes } from "./modules/Rental/rental.route.js";
+ import { ReviewRoutes } from "./modules/Review/review.route.js";
+ import { PaymentRoutes } from "./modules/Payment/payment.route.js";
+ import { AnalyticsRoutes } from "./modules/Analytics/analytics.route.js";
++import { ProviderRoutes } from "./modules/Provider/provider.route.js";
++import { AdminRoutes } from "./modules/Admin/admin.route.js";
+ import notFoundHandler from "./middleware/notFoundHandler.js";
+ import globalErrorHandler from "./middleware/globalErrorHandler.js";
+ 
+@@ -42,6 +44,11 @@ app.get("/", (req: Request, res: Response) => {
+   res.send("Hello, World!");
+ });
+ 
++// Browsers request this automatically; there is no favicon asset in the API.
++app.get("/favicon.ico", (req: Request, res: Response) => {
++  res.status(204).end();
++});
++
+ // app.post()
+ //app.use("/api/users", userRoutes);
+ app.use("/api/auth", AuthRoutes);
+@@ -52,6 +59,8 @@ app.use("/api/rentals", RentalRoutes);
+ app.use("/api/reviews", ReviewRoutes);
+ app.use("/api/payments", PaymentRoutes);
+ app.use("/api/analytics", AnalyticsRoutes);
++app.use("/api/provider", ProviderRoutes);
++app.use("/api/admin", AdminRoutes);
+ 
+ app.use(notFoundHandler);
+ app.use(globalErrorHandler);
+diff --git a/src/modules/Auth/auth.service.ts b/src/modules/Auth/auth.service.ts
+index fa1fcf8..6623694 100644
+--- a/src/modules/Auth/auth.service.ts
++++ b/src/modules/Auth/auth.service.ts
+@@ -26,7 +26,7 @@ const registerUserIntoDB = async (payload: User) => {
+   });
+ 
+   if (existingUser) {
+-    throw new AppError(400, "User with this email already exists!");
++    throw new AppError(409, "User with this email already exists!");
+   }
+ 
+   // Hash password
+diff --git a/src/modules/Gear/gear.controller.ts b/src/modules/Gear/gear.controller.ts
+index b1dfe2a..2b857a2 100644
+--- a/src/modules/Gear/gear.controller.ts
++++ b/src/modules/Gear/gear.controller.ts
+@@ -27,6 +27,16 @@ const getAllGears = catchAsync(async (req: Request, res: Response) => {
+   });
+ });
+ 
++const getProviderGears = catchAsync(async (req: Request, res: Response) => {
++  const result = await GearServices.getProviderGearsFromDB(req.user!.id);
++  sendResponse(res, {
++    statusCode: 200,
++    success: true,
++    message: "Provider gears retrieved successfully",
++    data: result,
++  });
++});
++
+ const getGearById = catchAsync(async (req: Request, res: Response) => {
+   const id  = req.params.id as string;
+   const result = await GearServices.getGearByIdFromDB(id);
+@@ -75,6 +85,7 @@ const deleteGear = catchAsync(async (req: Request, res: Response) => {
+ export const GearController = {
+   createGear,
+   getAllGears,
++  getProviderGears,
+   getGearById,
+   updateGear,
+   deleteGear,
+diff --git a/src/modules/Gear/gear.service.ts b/src/modules/Gear/gear.service.ts
+index 82ce85a..7ad06ab 100644
+--- a/src/modules/Gear/gear.service.ts
++++ b/src/modules/Gear/gear.service.ts
+@@ -102,6 +102,14 @@ const getAllGearsFromDB = async (filters: TGearFilterOptions) => {
+   return gears;
+ };
+ 
++const getProviderGearsFromDB = async (providerId: string) => {
++  return prisma.gear.findMany({
++    where: { providerId },
++    include: { category: true },
++    orderBy: { createdAt: "desc" },
++  });
++};
++
+ // Get Single Gear By ID
+ const getGearByIdFromDB = async (gearId: string) => {
+   const gear = await prisma.gear.findUnique({
+@@ -194,6 +202,7 @@ const deleteGearFromDB = async (
+ export const GearServices = {
+   createGearIntoDB,
+   getAllGearsFromDB,
++  getProviderGearsFromDB,
+   getGearByIdFromDB,
+   updateGearInDB,
+   deleteGearFromDB,
+diff --git a/src/modules/Payment/payment.route.ts b/src/modules/Payment/payment.route.ts
+index a997a9a..7053d26 100644
+--- a/src/modules/Payment/payment.route.ts
++++ b/src/modules/Payment/payment.route.ts
+@@ -17,6 +17,14 @@ router.post(
+   PaymentController.createPayment,
+ );
+ 
++// Frontend-friendly alias for payment initiation.
++router.post(
++  "/create",
++  auth(UserRole.CUSTOMER),
++  validateRequest(PaymentValidation.createPaymentValidationSchema),
++  PaymentController.createPayment,
++);
++
+ // Get My / Related Payments
+ router.get(
+   "/",
+diff --git a/src/modules/Rental/rental.controller.ts b/src/modules/Rental/rental.controller.ts
+index d06756b..41fca5c 100644
+--- a/src/modules/Rental/rental.controller.ts
++++ b/src/modules/Rental/rental.controller.ts
+@@ -71,9 +71,24 @@ const updateRentalStatus = catchAsync(async (req: Request, res: Response) => {
+   });
+ });
+ 
++const markRentalReturned = catchAsync(async (req: Request, res: Response) => {
++  const id = req.params.id;
++  if (!id || Array.isArray(id)) {
++    throw new Error("Invalid rental ID");
++  }
++  const result = await RentalServices.markRentalReturnedInDB(id, req.user!.id);
++  sendResponse(res, {
++    statusCode: 200,
++    success: true,
++    message: "Rental marked as returned",
++    data: result,
++  });
++});
++
+ export const RentalController = {
+   createRental,
+   getMyRentals,
+   getRentalById,
+   updateRentalStatus,
++  markRentalReturned,
+ };
+diff --git a/src/modules/Rental/rental.route.ts b/src/modules/Rental/rental.route.ts
+index 5df4f58..7c1b38b 100644
+--- a/src/modules/Rental/rental.route.ts
++++ b/src/modules/Rental/rental.route.ts
+@@ -31,6 +31,14 @@ router.get(
+   RentalController.getRentalById,
+ );
+ 
++// Customer confirms return; completed rentals become review-eligible.
++router.patch(
++  "/:id/return",
++  auth(UserRole.CUSTOMER),
++  validateRequest(idParamSchema),
++  RentalController.markRentalReturned,
++);
++
+ // Update Rental Status (PROVIDER or ADMIN)
+ router.patch(
+   "/:id/status",
+diff --git a/src/modules/Rental/rental.service.ts b/src/modules/Rental/rental.service.ts
+index 3f4c0cf..4d46ff3 100644
+--- a/src/modules/Rental/rental.service.ts
++++ b/src/modules/Rental/rental.service.ts
+@@ -21,6 +21,12 @@ const createRentalIntoDB = async (
+     throw new AppError(400, "End date must be after start date!");
+   }
+ 
++  const today = new Date();
++  today.setHours(0, 0, 0, 0);
++  if (start < today) {
++    throw new AppError(400, "Rental start date cannot be in the past!");
++  }
++
+   // Calculate total rental days
+   const diffTime = end.getTime() - start.getTime();
+ 
+@@ -39,6 +45,19 @@ const createRentalIntoDB = async (
+     throw new AppError(400, "This gear is currently unavailable for rent!");
+   }
+ 
++  const conflictingRental = await prisma.rental.findFirst({
++    where: {
++      gearId,
++      status: { in: [RentalStatus.PENDING, RentalStatus.APPROVED, RentalStatus.ACTIVE] },
++      startDate: { lt: end },
++      endDate: { gt: start },
++    },
++    select: { id: true },
++  });
++  if (conflictingRental) {
++    throw new AppError(409, "This gear is already booked for the selected dates.");
++  }
++
+   // Calculate total rental amount
+   const totalAmount = Number(gear.pricePerDay) * totalDays;
+ 
+@@ -217,6 +236,21 @@ const updateRentalStatusInDB = async (
+     );
+   }
+ 
++  const allowedTransitions: Record<RentalStatus, RentalStatus[]> = {
++    [RentalStatus.PENDING]: [RentalStatus.APPROVED, RentalStatus.REJECTED],
++    [RentalStatus.APPROVED]: [RentalStatus.ACTIVE, RentalStatus.CANCELLED],
++    [RentalStatus.ACTIVE]: [RentalStatus.COMPLETED],
++    [RentalStatus.COMPLETED]: [],
++    [RentalStatus.CANCELLED]: [],
++    [RentalStatus.REJECTED]: [],
++  };
++  if (!allowedTransitions[rental.status].includes(status)) {
++    throw new AppError(
++      400,
++      `Rental cannot transition from ${rental.status} to ${status}.`,
++    );
++  }
++
+   const updatedRental = await prisma.rental.update({
+     where: {
+       id: rentalId,
+@@ -242,9 +276,29 @@ const updateRentalStatusInDB = async (
+   return updatedRental;
+ };
+ 
++const markRentalReturnedInDB = async (rentalId: string, customerId: string) => {
++  const rental = await prisma.rental.findUnique({ where: { id: rentalId } });
++  if (!rental) {
++    throw new AppError(404, "Rental booking not found!");
++  }
++  if (rental.customerId !== customerId) {
++    throw new AppError(403, "You can only return your own rental!");
++  }
++  if (rental.status !== RentalStatus.ACTIVE) {
++    throw new AppError(400, "Only an active rental can be marked as returned.");
++  }
++
++  return prisma.rental.update({
++    where: { id: rentalId },
++    data: { status: RentalStatus.COMPLETED },
++    include: { gear: true },
++  });
++};
++
+ export const RentalServices = {
+   createRentalIntoDB,
+   getMyRentalsFromDB,
+   getRentalByIdFromDB,
+   updateRentalStatusInDB,
++  markRentalReturnedInDB,
+ };

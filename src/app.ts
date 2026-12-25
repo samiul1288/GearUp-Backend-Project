@@ -10,6 +10,8 @@ import { RentalRoutes } from "./modules/Rental/rental.route.js";
 import { ReviewRoutes } from "./modules/Review/review.route.js";
 import { PaymentRoutes } from "./modules/Payment/payment.route.js";
 import { AnalyticsRoutes } from "./modules/Analytics/analytics.route.js";
+import { ProviderRoutes } from "./modules/Provider/provider.route.js";
+import { AdminRoutes } from "./modules/Admin/admin.route.js";
 import notFoundHandler from "./middleware/notFoundHandler.js";
 import globalErrorHandler from "./middleware/globalErrorHandler.js";
 
@@ -42,6 +44,11 @@ app.get("/", (req: Request, res: Response) => {
   res.send("Hello, World!");
 });
 
+// Browsers request this automatically; there is no favicon asset in the API.
+app.get("/favicon.ico", (req: Request, res: Response) => {
+  res.status(204).end();
+});
+
 // app.post()
 //app.use("/api/users", userRoutes);
 app.use("/api/auth", AuthRoutes);
@@ -52,6 +59,8 @@ app.use("/api/rentals", RentalRoutes);
 app.use("/api/reviews", ReviewRoutes);
 app.use("/api/payments", PaymentRoutes);
 app.use("/api/analytics", AnalyticsRoutes);
+app.use("/api/provider", ProviderRoutes);
+app.use("/api/admin", AdminRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);

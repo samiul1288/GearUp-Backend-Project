@@ -26,7 +26,7 @@ const registerUserIntoDB = async (payload: User) => {
   });
 
   if (existingUser) {
-    throw new AppError(400, "User with this email already exists!");
+    throw new AppError(409, "User with this email already exists!");
   }
 
   // Hash password

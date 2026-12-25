@@ -31,6 +31,14 @@ router.get(
   RentalController.getRentalById,
 );
 
+// Customer confirms return; completed rentals become review-eligible.
+router.patch(
+  "/:id/return",
+  auth(UserRole.CUSTOMER),
+  validateRequest(idParamSchema),
+  RentalController.markRentalReturned,
+);
+
 // Update Rental Status (PROVIDER or ADMIN)
 router.patch(
   "/:id/status",

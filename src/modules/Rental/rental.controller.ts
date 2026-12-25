@@ -71,9 +71,24 @@ const updateRentalStatus = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const markRentalReturned = catchAsync(async (req: Request, res: Response) => {
+  const id = req.params.id;
+  if (!id || Array.isArray(id)) {
+    throw new Error("Invalid rental ID");
+  }
+  const result = await RentalServices.markRentalReturnedInDB(id, req.user!.id);
+  sendResponse(res, {
+    statusCode: 200,
+    success: true,
+    message: "Rental marked as returned",
+    data: result,
+  });
+});
+
 export const RentalController = {
   createRental,
   getMyRentals,
   getRentalById,
   updateRentalStatus,
+  markRentalReturned,
 };

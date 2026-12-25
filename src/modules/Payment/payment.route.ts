@@ -17,6 +17,14 @@ router.post(
   PaymentController.createPayment,
 );
 
+// Frontend-friendly alias for payment initiation.
+router.post(
+  "/create",
+  auth(UserRole.CUSTOMER),
+  validateRequest(PaymentValidation.createPaymentValidationSchema),
+  PaymentController.createPayment,
+);
+
 // Get My / Related Payments
 router.get(
   "/",

@@ -27,6 +27,16 @@ const getAllGears = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const getProviderGears = catchAsync(async (req: Request, res: Response) => {
+  const result = await GearServices.getProviderGearsFromDB(req.user!.id);
+  sendResponse(res, {
+    statusCode: 200,
+    success: true,
+    message: "Provider gears retrieved successfully",
+    data: result,
+  });
+});
+
 const getGearById = catchAsync(async (req: Request, res: Response) => {
   const id  = req.params.id as string;
   const result = await GearServices.getGearByIdFromDB(id);
@@ -75,6 +85,7 @@ const deleteGear = catchAsync(async (req: Request, res: Response) => {
 export const GearController = {
   createGear,
   getAllGears,
+  getProviderGears,
   getGearById,
   updateGear,
   deleteGear,
